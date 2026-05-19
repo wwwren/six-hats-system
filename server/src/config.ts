@@ -22,7 +22,7 @@ export function resolveServerConfig(
   return {
     apiKey,
     port: Number(env.PORT ?? DEFAULT_PORT),
-    baseUrl: env.DASHSCOPE_BASE_URL ?? DEFAULT_BASE_URL,
-    model: env.DASHSCOPE_MODEL ?? DEFAULT_MODEL
+    baseUrl: env.QWEN_BASE_URL ?? DEFAULT_BASE_URL,
+    model: env.QWEN_MODEL ?? DEFAULT_MODEL
   };
 }

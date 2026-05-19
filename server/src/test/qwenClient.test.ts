@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import OpenAI from "openai";
+
 import { createQwenClient } from "../services/qwenClient";
 
 describe("createQwenClient", () => {
@@ -10,6 +12,10 @@ describe("createQwenClient", () => {
       port: 8787
     });
 
-    expect(client).toBeDefined();
+    expect(client).toBeInstanceOf(OpenAI);
+    expect(client.apiKey).toBe("test-key");
+    expect(client.baseURL).toBe(
+      "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    );
   });
 });

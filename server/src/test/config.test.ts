@@ -13,4 +13,21 @@ describe("resolveServerConfig", () => {
       "https://dashscope.aliyuncs.com/compatible-mode/v1"
     );
   });
+
+  it("throws when DASHSCOPE_API_KEY is missing", () => {
+    expect(() => resolveServerConfig({})).toThrowError(
+      "DASHSCOPE_API_KEY is required"
+    );
+  });
+
+  it("prefers QWEN environment overrides for model settings", () => {
+    const config = resolveServerConfig({
+      DASHSCOPE_API_KEY: "test-key",
+      QWEN_BASE_URL: "https://example.com/compatible-mode/v1",
+      QWEN_MODEL: "qwen-max"
+    });
+
+    expect(config.baseUrl).toBe("https://example.com/compatible-mode/v1");
+    expect(config.model).toBe("qwen-max");
+  });
 });
