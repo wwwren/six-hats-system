@@ -1,0 +1,16 @@
+import { describe, expect, it } from "vitest";
+import { resolveServerConfig } from "../config";
+
+describe("resolveServerConfig", () => {
+  it("reads qwen defaults when key exists", () => {
+    const config = resolveServerConfig({
+      DASHSCOPE_API_KEY: "test-key"
+    });
+
+    expect(config.port).toBe(8787);
+    expect(config.model).toBe("qwen3.6-plus");
+    expect(config.baseUrl).toBe(
+      "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    );
+  });
+});
