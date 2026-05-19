@@ -1,5 +1,6 @@
 import type { CanvasEdge, CanvasNode, HatId } from "../types.js";
 import type { BrainstormStreamEvent, HatResponsePayload } from "../types.js";
+import { getNodePosition } from "../../../shared/brainstormLayout.js";
 
 import { resolveSourceNodeIds } from "./sourceResolver.js";
 
@@ -56,6 +57,10 @@ export function createBrainstormOrchestrator(
 
       try {
         for (const [stepIndex, step] of PLAN_STEPS.entries()) {
+          const roundIndex = PLAN_STEPS.slice(0, stepIndex + 1).filter(
+            (planStep) => planStep.round === step.round
+          ).length - 1;
+
           yield {
             type: "round.started",
             sessionId,
@@ -80,7 +85,7 @@ export function createBrainstormOrchestrator(
             response,
             hatId: step.hatId,
             round: step.round,
-            stepIndex,
+            roundIndex,
             sourceNodeIds
           });
 
@@ -128,17 +133,17 @@ function buildCanvasNode({
   response,
   hatId,
   round,
-  stepIndex,
+  roundIndex,
   sourceNodeIds
 }: {
   response: HatResponsePayload;
   hatId: HatId;
   round: 1 | 2 | 3;
-  stepIndex: number;
+  roundIndex: number;
   sourceNodeIds: string[];
 }): CanvasNode {
   return {
-    id: `r${round}-${hatId}-${stepIndex + 1}`,
+    id: `r${round}-${hatId}-${roundIndex + 1}`,
     hatId,
     round,
     kind: response.kind,
@@ -148,10 +153,7 @@ function buildCanvasNode({
     sourceNodeIds,
     tags: response.tags,
     priority: response.priority,
-    position: {
-      x: 240 * (stepIndex % 4),
-      y: 180 * (round - 1) + 140 * Math.floor(stepIndex / 4)
-    }
+    position: getNodePosition(hatId, round, roundIndex)
   };
 }
 
