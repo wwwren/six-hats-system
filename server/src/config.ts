@@ -19,10 +19,32 @@ export function resolveServerConfig(
     throw new Error("DASHSCOPE_API_KEY is required");
   }
 
+  const port = parsePort(env.PORT);
+
   return {
     apiKey,
-    port: Number(env.PORT ?? DEFAULT_PORT),
-    baseUrl: env.QWEN_BASE_URL ?? DEFAULT_BASE_URL,
-    model: env.QWEN_MODEL ?? DEFAULT_MODEL
+    port,
+    baseUrl: readOptionalOverride(env.QWEN_BASE_URL, DEFAULT_BASE_URL),
+    model: readOptionalOverride(env.QWEN_MODEL, DEFAULT_MODEL)
   };
+}
+
+function parsePort(value?: string): number {
+  if (value === undefined) {
+    return DEFAULT_PORT;
+  }
+
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new Error("PORT must be a positive integer");
+  }
+
+  return Number(value);
+}
+
+function readOptionalOverride(value: string | undefined, fallback: string): string {
+  if (value === undefined || value.trim() === "") {
+    return fallback;
+  }
+
+  return value;
 }

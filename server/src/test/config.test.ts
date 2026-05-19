@@ -30,4 +30,33 @@ describe("resolveServerConfig", () => {
     expect(config.baseUrl).toBe("https://example.com/compatible-mode/v1");
     expect(config.model).toBe("qwen-max");
   });
+
+  it("throws when PORT is not a positive integer", () => {
+    expect(() =>
+      resolveServerConfig({
+        DASHSCOPE_API_KEY: "test-key",
+        PORT: "abc"
+      })
+    ).toThrowError("PORT must be a positive integer");
+
+    expect(() =>
+      resolveServerConfig({
+        DASHSCOPE_API_KEY: "test-key",
+        PORT: "-1"
+      })
+    ).toThrowError("PORT must be a positive integer");
+  });
+
+  it("falls back to defaults when QWEN overrides are empty strings", () => {
+    const config = resolveServerConfig({
+      DASHSCOPE_API_KEY: "test-key",
+      QWEN_BASE_URL: "",
+      QWEN_MODEL: ""
+    });
+
+    expect(config.baseUrl).toBe(
+      "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    );
+    expect(config.model).toBe("qwen3.6-plus");
+  });
 });
