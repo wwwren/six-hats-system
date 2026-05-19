@@ -68,7 +68,7 @@ export function createBrainstormOrchestrator(
             hatId: step.hatId
           };
 
-          const contextNodes = selectContextNodes(createdNodes, step.round);
+          const contextNodes = selectContextNodes(createdNodes);
           const response = await deps.generateHatResponse({
             brief,
             hatId: step.hatId,
@@ -122,11 +122,8 @@ export function createBrainstormOrchestrator(
   };
 }
 
-function selectContextNodes(
-  createdNodes: CanvasNode[],
-  round: 1 | 2 | 3
-): CanvasNode[] {
-  return createdNodes.filter((node) => node.round < round);
+function selectContextNodes(createdNodes: CanvasNode[]): CanvasNode[] {
+  return [...createdNodes];
 }
 
 function buildCanvasNode({
@@ -173,27 +170,24 @@ function buildEdges(
         id: `${sourceNodeId}->${node.id}-${index + 1}`,
         source: sourceNodeId,
         target: node.id,
-        relation: determineRelation(node.hatId),
+        relation: determineRelation(node.kind),
         label: `${sourceNode.title} -> ${node.title}`
       }
     ];
   });
 }
 
-function determineRelation(hatId: HatId): CanvasEdge["relation"] {
-  switch (hatId) {
-    case "blue":
-      return "summarizes";
-    case "black":
+function determineRelation(nodeKind: CanvasNode["kind"]): CanvasEdge["relation"] {
+  switch (nodeKind) {
+    case "risk":
       return "challenges";
-    case "yellow":
+    case "opportunity":
       return "highlights";
-    case "green":
+    case "summary":
+      return "summarizes";
+    case "recommendation":
       return "transforms";
-    case "red":
-      return "supports";
-    case "white":
     default:
-      return "extends";
+      return "supports";
   }
 }
