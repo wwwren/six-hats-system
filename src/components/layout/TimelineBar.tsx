@@ -26,21 +26,43 @@ export function TimelineBar({ session }: TimelineBarProps) {
         <div className="min-w-[128px]">
           <h2 className="text-lg font-semibold text-slate-800">协作轮次</h2>
           <p className="mt-1 text-sm text-slate-500">
-            {session ? "从理解问题到收敛方案" : "等待 workflow 启动"}
+            {session?.currentRound
+              ? `进行中：Round ${session.currentRound}`
+              : session
+                ? "从理解问题到收敛方案"
+                : "等待 workflow 启动"}
           </p>
         </div>
         <div className="grid flex-1 gap-3 md:grid-cols-3">
           {rounds.map((round, index) => (
             <div
-              className="rounded-2xl border border-slate-200 bg-white p-4"
+              className={`rounded-2xl border p-4 transition ${
+                session?.currentRound === index + 1
+                  ? "border-indigo-300 bg-indigo-50/70 shadow-sm"
+                  : session && session.currentRound > index + 1
+                    ? "border-emerald-200 bg-emerald-50/70"
+                    : "border-slate-200 bg-white"
+              }`}
               key={round.title}
             >
               <p className="text-sm font-semibold text-slate-900">{round.title}</p>
               <p className="mt-2 text-sm leading-6 text-slate-500">
                 {round.description}
               </p>
-              <span className="mt-3 inline-flex rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600">
-                {session && session.currentRound >= index + 1 ? "已完成" : "待执行"}
+              <span
+                className={`mt-3 inline-flex rounded-full px-3 py-1 text-xs font-medium ${
+                  session?.currentRound === index + 1
+                    ? "bg-indigo-500 text-white"
+                    : session && session.currentRound > index + 1
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {session?.currentRound === index + 1
+                  ? "进行中"
+                  : session && session.currentRound > index + 1
+                    ? "已完成"
+                    : "待执行"}
               </span>
             </div>
           ))}
