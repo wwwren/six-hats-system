@@ -22,6 +22,8 @@ export interface HatAgent {
   description: string;
 }
 
+export type WorkflowMode = "mock" | "live";
+
 export interface BrainstormSession {
   id: string;
   brief: string;
@@ -32,6 +34,14 @@ export interface BrainstormSession {
   createdAt: string;
   completedAt?: string;
 }
+
+export type BrainstormStreamEvent =
+  | { type: "session.started"; sessionId: string; brief: string }
+  | { type: "round.started"; sessionId: string; round: 1 | 2 | 3; hatId: HatId }
+  | { type: "node.created"; sessionId: string; node: CanvasNode }
+  | { type: "edge.created"; sessionId: string; edge: CanvasEdge }
+  | { type: "session.completed"; sessionId: string; completedAt: string }
+  | { type: "session.error"; sessionId: string; message: string };
 
 export interface MockHatOutput {
   hatId: HatId;
