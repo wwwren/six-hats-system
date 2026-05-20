@@ -144,6 +144,15 @@ describe("useBrainstormStore", () => {
 
     act(() => {
       useBrainstormStore.getState().applyStreamEvent({
+        type: "round.started",
+        sessionId: "session-4",
+        round: 1,
+        hatId: "blue"
+      });
+    });
+
+    act(() => {
+      useBrainstormStore.getState().applyStreamEvent({
         type: "session.error",
         sessionId: "session-4",
         message: "模型暂时不可用"
@@ -152,7 +161,7 @@ describe("useBrainstormStore", () => {
 
     const state = useBrainstormStore.getState();
     expect(state.session?.id).toBe("session-4");
-    expect(state.session?.status).toBe("complete");
+    expect(state.session?.status).toBe("running");
     expect(state.error).toBe("模型暂时不可用");
     expect(state.activeHatId).toBeNull();
   });

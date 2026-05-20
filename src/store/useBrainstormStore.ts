@@ -110,10 +110,7 @@ export const useBrainstormStore = create<BrainstormState>((set) => ({
           }
 
           return {
-            session: {
-              ...state.session,
-              status: "complete"
-            },
+            session: state.session,
             error: event.message,
             activeHatId: null
           };
