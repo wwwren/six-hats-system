@@ -1,9 +1,14 @@
 import cors from "cors";
 import express from "express";
+import type { Router } from "express";
 
 import { createBrainstormRouter } from "./routes/brainstorm.js";
 
-export function createApp() {
+interface CreateAppInput {
+  brainstormRouter?: Router;
+}
+
+export function createApp(input: CreateAppInput = {}) {
   const app = express();
 
   app.use(cors());
@@ -13,7 +18,7 @@ export function createApp() {
     response.json({ ok: true, service: "six-hats-server" });
   });
 
-  app.use("/api/brainstorm", createBrainstormRouter());
+  app.use("/api/brainstorm", input.brainstormRouter ?? createBrainstormRouter());
 
   return app;
 }

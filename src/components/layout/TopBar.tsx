@@ -6,6 +6,7 @@ interface TopBarProps {
   session: BrainstormSession | null;
   activeHatId: HatId | null;
   error: string | null;
+  onExportPrd: () => void;
 }
 
 const HAT_LABELS = Object.fromEntries(
@@ -16,7 +17,8 @@ export function TopBar({
   mode,
   session,
   activeHatId,
-  error
+  error,
+  onExportPrd
 }: TopBarProps) {
   const modeLabel = mode === "live" ? "实时模式" : "Mock 模式";
   const roundLabel =
@@ -65,6 +67,14 @@ export function TopBar({
         >
           {error ?? "当前无错误"}
         </div>
+        <button
+          className="rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+          disabled={session?.status !== "complete"}
+          onClick={onExportPrd}
+          type="button"
+        >
+          导出 PRD
+        </button>
       </div>
     </header>
   );

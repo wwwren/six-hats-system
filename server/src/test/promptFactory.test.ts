@@ -9,10 +9,11 @@ describe("buildHatPrompt", () => {
       brief: "测试 brief",
       hatId: "blue",
       round: 1,
+      objective: "task-definition",
       contextNodes: []
     });
 
-    expect(result.system).toContain("blue");
+    expect(result.system).toContain("Blue Hat");
     expect(result.system).toContain("JSON");
   });
 
@@ -36,6 +37,7 @@ describe("buildHatPrompt", () => {
       brief: "分析这项任务",
       hatId: "green",
       round: 2,
+      objective: "idea-generation",
       contextNodes
     });
 
@@ -43,5 +45,19 @@ describe("buildHatPrompt", () => {
     expect(result.user).toContain("2");
     expect(result.user).toContain("事实信息");
     expect(result.user).toContain("这是摘要");
+  });
+
+  it("uses objective-specific guidance for the final prd recommendation", () => {
+    const result = buildHatPrompt({
+      brief: "输出一份方案",
+      hatId: "blue",
+      round: 3,
+      objective: "prd-recommendation",
+      contextNodes: []
+    });
+
+    expect(result.system).toContain("PRD 风格");
+    expect(result.system).toContain("背景与目标");
+    expect(result.user).toContain("prd-recommendation");
   });
 });
