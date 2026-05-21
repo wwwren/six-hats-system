@@ -1,12 +1,18 @@
 import { getNodePosition } from "./layout";
+import {
+  getEdgeRelationForObjective,
+  getWorkItemStatusForObjective
+} from "../../shared/workItemSemantics.js";
 import type {
+  ActivityLogEntry,
   BrainstormSession,
   CanvasEdge,
   CanvasNode,
   EdgeRelation,
   HatId,
   MockHatOutput,
-  NodeKind
+  NodeKind,
+  OrchestrationDecision
 } from "../types/brainstorm";
 
 const ROUND_CONFIG: Record<
@@ -112,9 +118,18 @@ const ROUND_CONFIG: Record<
     {
       hatId: "blue",
       kind: "recommendation",
-      title: "最终设计建议",
-      summaryPrefix: "生成最终可交付的方向性建议。",
-      contentPrefix: "蓝帽将关键事实、情绪、价值与风险整合成最终建议。",
+      title: "PRD 最终方案",
+      summaryPrefix: "生成最终可交付的 PRD 方案建议。",
+      contentPrefix: `# PRD 方案草案
+
+## 背景与目标
+- 基于六帽结果整理核心目标与问题边界
+
+## 核心功能
+- 输出分层信息结构、关键信息说明与下一步行动
+
+## 风险与待确认项
+- 标记解释成本、信任风险与待验证信息`,
       tags: ["recommendation", "delivery"]
     }
   ]
@@ -143,7 +158,13 @@ export function generateMockHatOutput(
     kind: config.kind,
     title: config.title,
     summary: `${config.summaryPrefix} 题目：${brief}`,
-    content: `${config.contentPrefix} 当前设计议题是“${brief}”。`,
+    content:
+      config.kind === "recommendation"
+        ? `${config.contentPrefix}
+
+## 当前设计议题
+- ${brief}`
+        : `${config.contentPrefix} 当前设计议题是“${brief}”。`,
     sourceNodeIds,
     tags: config.tags,
     priority: config.priority
@@ -169,25 +190,26 @@ export function convertAgentOutputToNodes(
   }));
 }
 
-function inferRelation(node: CanvasNode): EdgeRelation {
-  if (node.kind === "risk") return "challenges";
-  if (node.kind === "opportunity") return "highlights";
-  if (node.kind === "summary") return "summarizes";
-  if (node.kind === "recommendation") return "transforms";
-  return "supports";
-}
-
 export function generateEdgesBetweenNodes(nodes: CanvasNode[]): CanvasEdge[] {
   const edges: CanvasEdge[] = [];
 
   nodes.forEach((node) => {
+    const relation = getEdgeRelationForObjective(
+      node.createdFromDecisionObjective ?? "fact-finding"
+    );
+
     node.sourceNodeIds.forEach((sourceId, index) => {
       edges.push({
         id: `${sourceId}-${node.id}-${index}`,
         source: sourceId,
         target: node.id,
-        relation: inferRelation(node),
-        label: inferRelation(node)
+        relation,
+        label: relation,
+        createdByHatId: node.hatId,
+        evidenceLevel:
+          relation === "summarizes" || relation === "resolves"
+            ? "derived"
+            : "direct"
       });
     });
   });
@@ -220,16 +242,375 @@ export function runSixHatsWorkflow(brief: string): BrainstormSession {
   ];
   const round3Nodes = convertAgentOutputToNodes(round3, 3);
 
-  const nodes = [...round1Nodes, ...round2Nodes, ...round3Nodes];
-
-  return {
+  const rawNodes = [...round1Nodes, ...round2Nodes, ...round3Nodes];
+  const rawSession: BrainstormSession = {
     id: crypto.randomUUID(),
     brief,
     status: "complete",
     currentRound: 3,
-    nodes,
-    edges: generateEdgesBetweenNodes(nodes),
+    nodes: rawNodes,
+    edges: [],
     createdAt: new Date().toISOString(),
     completedAt: new Date().toISOString()
   };
+  const decisions = buildMockDecisionHistory(rawSession);
+  const nodes = rawNodes.map((node, index) => {
+    const decision = decisions[index];
+
+    if (!decision) {
+      return node;
+    }
+
+    return {
+      ...node,
+      workItemStatus: getWorkItemStatusForObjective(decision.objective),
+      taskId: `mock-task-${index + 1}`,
+      createdFromDecisionObjective: decision.objective
+    };
+  });
+
+  return {
+    ...rawSession,
+    nodes,
+    edges: generateEdgesBetweenNodes(nodes),
+  };
+}
+
+export function buildMockDecisionHistory(
+  session: BrainstormSession
+): OrchestrationDecision[] {
+  const nodeIds = session.nodes.map((node) => node.id);
+  const decisions: Array<
+    Omit<
+      OrchestrationDecision,
+      "scores" | "winningFactors" | "blockedCandidates" | "missingSignals"
+    >
+  > = [
+    {
+      nextHatId: "blue",
+      objective: "task-definition",
+      reason: "bootstrap-start;blue-leads-problem-framing",
+      reasonCodes: ["bootstrap-start", "blue-leads-problem-framing"],
+      explanation: "Blue starts the session by framing the design problem.",
+      dependsOnNodeIds: [],
+      candidateHatIds: ["blue"],
+      candidateObjectives: ["task-definition"]
+    },
+    {
+      nextHatId: "white",
+      objective: "fact-finding",
+      reason: "blue-scope-ready;need-grounding-facts",
+      reasonCodes: ["blue-scope-ready", "need-grounding-facts", "assign-white"],
+      explanation:
+        "Blue scope is ready, so white should ground the discussion with facts and constraints.",
+      dependsOnNodeIds: [nodeIds[0]!],
+      candidateHatIds: ["white", "red"],
+      candidateObjectives: ["fact-finding", "emotion-insight"]
+    },
+    {
+      nextHatId: "red",
+      objective: "emotion-insight",
+      reason: "blue-scope-ready;need-emotion-signal",
+      reasonCodes: ["blue-scope-ready", "need-emotion-signal", "assign-red"],
+      explanation:
+        "Blue scope is ready, so red should surface user emotions and hidden concerns.",
+      dependsOnNodeIds: [nodeIds[0]!],
+      candidateHatIds: ["red"],
+      candidateObjectives: ["emotion-insight"]
+    },
+    {
+      nextHatId: "yellow",
+      objective: "value-opportunity",
+      reason: "round-1-foundation-ready;need-value-opportunity",
+      reasonCodes: ["round-1-foundation-ready", "need-value-opportunity", "assign-yellow"],
+      explanation:
+        "Round 1 foundation is complete, so yellow can identify the value opportunity.",
+      dependsOnNodeIds: nodeIds.slice(0, 3),
+      candidateHatIds: ["yellow", "black", "green"],
+      candidateObjectives: [
+        "value-opportunity",
+        "risk-assessment",
+        "idea-generation"
+      ]
+    },
+    {
+      nextHatId: "black",
+      objective: "risk-assessment",
+      reason: "round-1-foundation-ready;need-risk-assessment",
+      reasonCodes: ["round-1-foundation-ready", "need-risk-assessment", "assign-black"],
+      explanation:
+        "Round 1 foundation is complete, so black can assess implementation and product risks.",
+      dependsOnNodeIds: nodeIds.slice(0, 3),
+      candidateHatIds: ["black", "green"],
+      candidateObjectives: ["risk-assessment", "idea-generation"]
+    },
+    {
+      nextHatId: "green",
+      objective: "idea-generation",
+      reason: "round-1-foundation-ready;need-idea-generation",
+      reasonCodes: ["round-1-foundation-ready", "need-idea-generation", "assign-green"],
+      explanation:
+        "Round 1 foundation is complete, so green can open up the solution space.",
+      dependsOnNodeIds: nodeIds.slice(0, 3),
+      candidateHatIds: ["green"],
+      candidateObjectives: ["idea-generation"]
+    },
+    {
+      nextHatId: "blue",
+      objective: "synthesis-summary",
+      reason: "round-2-analysis-ready;blue-needs-synthesis-summary",
+      reasonCodes: ["round-2-analysis-ready", "need-synthesis-summary", "assign-blue"],
+      explanation: "Round 2 specialist outputs are ready, so blue can synthesize them.",
+      dependsOnNodeIds: nodeIds.slice(3, 6),
+      candidateHatIds: ["blue"],
+      candidateObjectives: ["synthesis-summary"]
+    },
+    {
+      nextHatId: "green",
+      objective: "design-direction",
+      reason:
+        "blue-summary-ready;needs-actionable-direction;assign-green;deps-r3-blue-1,r2-green-3,r2-yellow-1",
+      reasonCodes: ["blue-summary-ready", "needs-actionable-direction", "assign-green"],
+      explanation:
+        "Blue summary is ready, so green should turn it into an actionable direction.",
+      dependsOnNodeIds: [nodeIds[6]!, nodeIds[5]!, nodeIds[3]!],
+      candidateHatIds: ["green", "black", "yellow"],
+      candidateObjectives: [
+        "design-direction",
+        "risk-prioritization",
+        "value-prioritization"
+      ]
+    },
+    {
+      nextHatId: "black",
+      objective: "risk-prioritization",
+      reason:
+        "blue-summary-ready;needs-risk-prioritization;assign-black;deps-r3-blue-1,r2-black-2",
+      reasonCodes: ["blue-summary-ready", "needs-risk-prioritization", "assign-black"],
+      explanation:
+        "Blue summary is ready, so black should prioritize the most important risks.",
+      dependsOnNodeIds: [nodeIds[6]!, nodeIds[4]!],
+      candidateHatIds: ["black", "yellow"],
+      candidateObjectives: ["risk-prioritization", "value-prioritization"]
+    },
+    {
+      nextHatId: "yellow",
+      objective: "value-prioritization",
+      reason:
+        "blue-summary-ready;needs-value-prioritization;assign-yellow;deps-r3-blue-1,r2-yellow-1",
+      reasonCodes: ["blue-summary-ready", "needs-value-prioritization", "assign-yellow"],
+      explanation:
+        "Blue summary is ready, so yellow should prioritize the strongest value bets.",
+      dependsOnNodeIds: [nodeIds[6]!, nodeIds[3]!],
+      candidateHatIds: ["yellow"],
+      candidateObjectives: ["value-prioritization"]
+    },
+    {
+      nextHatId: "blue",
+      objective: "prd-recommendation",
+      reason:
+        "round-3-convergence-ready;prd-recommendation;assign-blue;deps-r3-blue-1,r3-green-2,r3-black-3,r3-yellow-4",
+      reasonCodes: ["round-3-convergence-ready", "needs-prd-recommendation", "assign-blue"],
+      explanation:
+        "All round 3 specialists are ready, so blue can merge them into the final PRD recommendation.",
+      dependsOnNodeIds: nodeIds.slice(6, 10),
+      candidateHatIds: ["blue"],
+      candidateObjectives: ["prd-recommendation"]
+    }
+  ];
+
+  return decisions.map((decision, index) => enrichMockDecision(decision, index));
+}
+
+export function buildMockActivityLog(
+  session: BrainstormSession,
+  decisions: OrchestrationDecision[]
+): ActivityLogEntry[] {
+  return decisions.flatMap((decision, index) => {
+    const outputNode = session.nodes[index];
+    const round = inferRoundFromObjective(decision.objective);
+    const nodeKind = outputNode?.kind ?? inferNodeKindFromObjective(decision.objective);
+
+    return [
+      {
+        id: `mock-decision-${index + 1}`,
+        hatId: decision.nextHatId,
+        kind: "decision",
+        title: `Blue assigned ${decision.nextHatId}`,
+        detail: decision.explanation,
+        objective: decision.objective
+      },
+      {
+        id: `mock-task-${index + 1}`,
+        hatId: decision.nextHatId,
+        kind: "task",
+        title: `${decision.nextHatId} task started`,
+        detail: decision.objective,
+        objective: decision.objective
+      },
+      {
+        id: `mock-state-running-${index + 1}`,
+        hatId: decision.nextHatId,
+        kind: "state",
+        title: `${decision.nextHatId} running`,
+        detail: `Round ${round}`,
+        objective: decision.objective,
+        status: "running"
+      },
+      {
+        id: `mock-node-${index + 1}`,
+        hatId: decision.nextHatId,
+        kind: "node",
+        title: outputNode?.title ?? decision.objective,
+        detail: nodeKind,
+        objective: decision.objective
+      },
+      {
+        id: `mock-state-done-${index + 1}`,
+        hatId: decision.nextHatId,
+        kind: "state",
+        title: `${decision.nextHatId} done`,
+        detail: outputNode?.title ?? decision.objective,
+        objective: decision.objective,
+        status: "done"
+      }
+    ];
+  });
+}
+
+function inferRoundFromObjective(
+  objective: OrchestrationDecision["objective"]
+): 1 | 2 | 3 {
+  if (["task-definition", "fact-finding", "emotion-insight"].includes(objective)) {
+    return 1;
+  }
+
+  if (["value-opportunity", "risk-assessment", "idea-generation"].includes(objective)) {
+    return 2;
+  }
+
+  return 3;
+}
+
+function inferNodeKindFromObjective(
+  objective: OrchestrationDecision["objective"]
+): NodeKind {
+  switch (objective) {
+    case "task-definition":
+      return "task";
+    case "fact-finding":
+      return "fact";
+    case "emotion-insight":
+      return "emotion";
+    case "value-opportunity":
+    case "value-prioritization":
+      return "opportunity";
+    case "risk-assessment":
+    case "risk-prioritization":
+      return "risk";
+    case "idea-generation":
+      return "idea";
+    case "synthesis-summary":
+      return "summary";
+    case "design-direction":
+      return "direction";
+    case "prd-recommendation":
+      return "recommendation";
+  }
+}
+
+function enrichMockDecision(
+  decision: OrchestrationDecision,
+  index: number
+): OrchestrationDecision {
+  const blockedCandidates = buildMockBlockedCandidates(decision);
+  const missingSignals = blockedCandidates.flatMap(
+    (candidate) => candidate.missingSignals
+  );
+
+  return {
+    ...decision,
+    scores: decision.candidateObjectives.map((objective, candidateIndex) => ({
+      hatId: decision.candidateHatIds[candidateIndex] ?? decision.nextHatId,
+      objective,
+      total: Number((0.84 - candidateIndex * 0.09).toFixed(2)),
+      breakdown: {
+        dependencyCompleteness: decision.dependsOnNodeIds.length === 0 ? 0.6 : 1,
+        roundCoverage: inferRoundFromObjective(objective) / 3,
+        objectivePriority: Number((1 - candidateIndex * 0.12).toFixed(2)),
+        outputFreshness: decision.dependsOnNodeIds.length === 0 ? 0.5 : 0.68,
+        hatDiversity: candidateIndex === 0 ? 1 : 0.72
+      },
+      winningFactors:
+        candidateIndex === 0
+          ? [
+              "highest-priority-ready-candidate",
+              "fresh-dependency-context"
+            ]
+          : ["alternative-ready-candidate"],
+      explanation:
+        candidateIndex === 0
+          ? `${objective} scored higher because highest-priority-ready-candidate, fresh-dependency-context.`
+          : `${objective} remains a valid alternative but ranked behind the winner.`,
+      dependsOnNodeIds: decision.dependsOnNodeIds
+    })),
+    winningFactors:
+      index === 0
+        ? ["highest-priority-ready-candidate"]
+        : ["highest-priority-ready-candidate", "fresh-dependency-context"],
+    blockedCandidates,
+    missingSignals
+  };
+}
+
+function buildMockBlockedCandidates(
+  decision: OrchestrationDecision
+): OrchestrationDecision["blockedCandidates"] {
+  switch (decision.objective) {
+    case "task-definition":
+      return [
+        {
+          hatId: "white",
+          objective: "fact-finding",
+          missingSignals: ["needs-blue-round-1"],
+          explanation: "fact-finding is blocked until needs-blue-round-1."
+        }
+      ];
+    case "design-direction":
+      return [
+        {
+          hatId: "blue",
+          objective: "prd-recommendation",
+          missingSignals: [
+            "needs-green-round-3",
+            "needs-black-round-3",
+            "needs-yellow-round-3"
+          ],
+          explanation:
+            "prd-recommendation is blocked until needs-green-round-3, needs-black-round-3, needs-yellow-round-3."
+        }
+      ];
+    case "risk-prioritization":
+      return [
+        {
+          hatId: "blue",
+          objective: "prd-recommendation",
+          missingSignals: ["needs-green-round-3", "needs-yellow-round-3"],
+          explanation:
+            "prd-recommendation is blocked until needs-green-round-3, needs-yellow-round-3."
+        }
+      ];
+    case "value-prioritization":
+      return [
+        {
+          hatId: "blue",
+          objective: "prd-recommendation",
+          missingSignals: ["needs-green-round-3", "needs-black-round-3"],
+          explanation:
+            "prd-recommendation is blocked until needs-green-round-3, needs-black-round-3."
+        }
+      ];
+    default:
+      return [];
+  }
 }
